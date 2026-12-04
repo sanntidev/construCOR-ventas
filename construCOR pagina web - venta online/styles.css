@@ -1892,6 +1892,24 @@ main {
   margin-bottom: 0;
 }
 
+.catalog-sync-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.catalog-sync-note__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #22C55E;
+  flex-shrink: 0;
+}
+
 .catalog-cart-pill {
   flex-shrink: 0;
 }
@@ -2037,6 +2055,24 @@ main {
   background-color: var(--success-bg);
   padding: 2px 8px;
   border-radius: 999px;
+}
+
+.product-card__stock--out {
+  color: var(--closed);
+  background-color: var(--closed-bg);
+}
+
+.product-card__btn:disabled {
+  background-color: #94A3B8;
+  color: #FFFFFF;
+  box-shadow: none;
+  cursor: not-allowed;
+  opacity: 0.8;
+  transform: none;
+}
+
+.product-card__btn:disabled:hover {
+  background-color: #94A3B8;
 }
 
 .product-card__btn.is-added {

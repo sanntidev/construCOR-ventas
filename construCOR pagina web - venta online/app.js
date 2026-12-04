@@ -301,82 +301,98 @@
   }
 
   // =========================================================================
-  // Catálogo Online & Integración Opcional con Google Sheets
+  // Catálogo Online & Integración en Vivo con Google Sheets (CSV)
   // =========================================================================
 
-  /**
-   * URL opcional para cargar el catálogo dinámicamente desde Google Sheets.
-   * Formatos soportados:
-   *  - CSV publicado: https://docs.google.com/spreadsheets/d/TU_ID/pub?output=csv
-   *  - Endpoint JSON (Apps Script / API) que devuelva un array de objetos o { products: [...] }
-   * Columnas esperadas: id, nombre (o name), categoria (o category), descripcion (o description), precio (o price), imagen (o image)
-   * Si se deja vacío o falla la red, se usa automáticamente PRODUCTS_DATA como fallback inmediato.
-   */
-  const GOOGLE_SHEETS_CATALOG_URL = '';
+  const GOOGLE_SHEET_CSV_URL =
+    'https://docs.google.com/spreadsheets/d/e/2PACX-1vRqP95pcV7Xt2-kopcMvQIfrSUh14Cq7NuXitVWnfxzUoGlmfQfFSjpGh35rcSXCibb9gIINZL3jS0F/pub?gid=0&single=true&output=csv';
+
+  const CATEGORY_FALLBACK_IMAGES = {
+    construccion: 'assets/img/rubro-construccion.jpg',
+    herramientas: 'assets/img/rubro-herramientas.jpg',
+    pintureria: 'assets/img/rubro-pintureria.jpg',
+    sanitarios: 'assets/img/rubro-sanitarios.jpg'
+  };
 
   const PRODUCTS_DATA = [
     {
-      id: 'cemento-portland-50kg',
+      id: 'MAT-001',
       name: 'Cemento Portland x 50 kg',
       category: 'Construcción',
       description: 'Bolsa de 50 kg de alta resistencia para hormigones, cimientos, carpetas y mampostería.',
       price: 11500,
+      inStock: true,
+      stockLabel: 'En stock',
       image: 'assets/img/rubro-construccion.jpg'
     },
     {
-      id: 'cal-hidraulica-milagro-25kg',
+      id: 'MAT-002',
       name: 'Cal Hidráulica Milagro x 25 kg',
       category: 'Construcción',
       description: 'Cal hidráulica en bolsa de 25 kg ideal para revoques gruesos, finos y asentamiento de ladrillos.',
       price: 6800,
+      inStock: true,
+      stockLabel: 'En stock',
       image: 'assets/img/rubro-construccion.jpg'
     },
     {
-      id: 'taladro-percutor-13mm-750w',
+      id: 'HER-001',
       name: 'Taladro Percutor 13mm 750W',
       category: 'Herramientas',
       description: 'Mandril de 13 mm, velocidad variable y modo percutor para mampostería, metal y madera.',
       price: 89000,
+      inStock: true,
+      stockLabel: 'En stock',
       image: 'assets/img/rubro-herramientas.jpg'
     },
     {
-      id: 'amoladora-angular-115mm-850w',
+      id: 'HER-002',
       name: 'Amoladora Angular 115mm 850W',
       category: 'Herramientas',
       description: 'Motor de 850W para discos de 115 mm (4 1/2"), ideal para corte y desbaste en obra o taller.',
       price: 74500,
+      inStock: true,
+      stockLabel: 'En stock',
       image: 'assets/img/rubro-herramientas.jpg'
     },
     {
-      id: 'latex-lavable-20l',
+      id: 'PIN-001',
       name: 'Látex Interior/Exterior Lavable 20L',
       category: 'Pinturería',
       description: 'Pintura acrílica de gran poder cubritivo, terminación mate lavable y alta resistencia climática.',
       price: 48900,
+      inStock: true,
+      stockLabel: 'En stock',
       image: 'assets/img/rubro-pintureria.jpg'
     },
     {
-      id: 'membrana-liquida-20kg',
+      id: 'PIN-002',
       name: 'Membrana Líquida Impermeabilizante 20kg',
       category: 'Pinturería',
       description: 'Impermeabilizante acrílico elastomérico transitable para techos, terrazas y losas.',
       price: 54000,
+      inStock: true,
+      stockLabel: 'En stock',
       image: 'assets/img/rubro-pintureria.jpg'
     },
     {
-      id: 'kit-termofusion-agua',
+      id: 'SAN-001',
       name: 'Kit Termofusión Agua (Caños + Accesorios)',
       category: 'Sanitarios',
       description: 'Combo de cañerías y accesorios de polipropileno termofusión para instalaciones de agua fría/caliente.',
       price: 36000,
+      inStock: true,
+      stockLabel: 'En stock',
       image: 'assets/img/rubro-sanitarios.jpg'
     },
     {
-      id: 'bomba-presurizadora-medio-hp',
+      id: 'SAN-002',
       name: 'Bomba Presurizadora Automática 1/2 HP',
       category: 'Sanitarios',
       description: 'Aumenta la presión de agua en duchas y griferías con encendido automático por sensor de flujo.',
       price: 95000,
+      inStock: true,
+      stockLabel: 'En stock',
       image: 'assets/img/rubro-sanitarios.jpg'
     }
   ];
@@ -417,8 +433,8 @@
   const buttonFeedbackTimers = new WeakMap();
 
   function formatPriceARS(value) {
-    const num = Math.round(Number(value) || 0);
-    return `$${num.toLocaleString('es-AR')}`;
+    const num = Math.max(0, Math.round(Number(value) || 0));
+    return `$${String(num).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
   }
 
   function parseNumericPrice(rawPrice) {
@@ -427,66 +443,113 @@
     }
     const str = String(rawPrice || '').trim();
     if (!str) return 0;
-    // Soporta formatos como "$11.500", "11.500", "11500", "$ 11.500,00"
+    // Soporta enteros o cadenas formateadas como "$11.500", "11500", "11500,00"
     const withoutDecimals = str.split(',')[0];
     const digits = withoutDecimals.replace(/[^\d]/g, '');
     return digits ? Number(digits) : 0;
   }
 
-  function normalizeCatalogItem(raw, index) {
-    if (!raw || typeof raw !== 'object') return null;
-    const name = String(raw.name || raw.nombre || raw.producto || '').trim();
-    const category = String(raw.category || raw.categoria || 'Construcción').trim();
-    const description = String(raw.description || raw.descripcion || '').trim();
-    const price = parseNumericPrice(raw.price ?? raw.precio);
-    const image = String(raw.image || raw.imagen || 'assets/img/rubro-construccion.jpg').trim();
-    const id = String(raw.id || `prod-${index + 1}`).trim();
-
-    if (!name || price <= 0) return null;
-    return { id, name, category, description, price, image };
+  function getCategoryFallbackImage(category) {
+    const normalized = String(category || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLowerCase();
+    return CATEGORY_FALLBACK_IMAGES[normalized] || 'assets/img/rubro-construccion.jpg';
   }
 
-  function parseCsvRow(line) {
-    const result = [];
-    let current = '';
+  function normalizeCatalogItem(raw, index) {
+    if (!raw || typeof raw !== 'object') return null;
+
+    // Regla de visibilidad: si publicar es "NO" (cualquier mayúscula/minúscula), se oculta
+    const publishFlag = String(raw.publicar ?? 'SI').trim().toUpperCase();
+    if (publishFlag === 'NO') return null;
+
+    const name = String(raw.nombre || raw.name || raw.producto || '').trim();
+    const category = String(raw.categoria || raw.category || 'Construcción').trim();
+    const description = String(raw.descripcion || raw.description || '').trim();
+    const price = parseNumericPrice(raw.precio ?? raw.price);
+    const rawImage = String(raw.imagen || raw.image || '').trim();
+    const image = rawImage || getCategoryFallbackImage(category);
+    const id = String(raw.codigo || raw.id || `prod-${index + 1}`).trim();
+
+    const rawStock = String(raw.stock ?? 'En stock').trim();
+    const isOutOfStock = /^sin\s+stock$/i.test(rawStock);
+    const stockLabel = isOutOfStock ? 'Sin stock' : (rawStock || 'En stock');
+
+    if (!name || price <= 0) return null;
+    return {
+      id,
+      name,
+      category,
+      description,
+      price,
+      inStock: !isOutOfStock,
+      stockLabel,
+      image
+    };
+  }
+
+  function parseCsvTable(csvText) {
+    const cleanText = String(csvText || '').replace(/^\uFEFF/, '');
+    const rows = [];
+    let currentRow = [];
+    let currentField = '';
     let inQuotes = false;
 
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        if (inQuotes && line[i + 1] === '"') {
-          current += '"';
-          i++;
+    for (let i = 0; i < cleanText.length; i++) {
+      const ch = cleanText[i];
+
+      if (inQuotes) {
+        if (ch === '"') {
+          if (cleanText[i + 1] === '"') {
+            currentField += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
         } else {
-          inQuotes = !inQuotes;
+          currentField += ch;
         }
-      } else if (ch === ',' && !inQuotes) {
-        result.push(current.trim());
-        current = '';
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        currentRow.push(currentField.trim());
+        currentField = '';
+      } else if (ch === '\r') {
+        if (cleanText[i + 1] === '\n') i++;
+        currentRow.push(currentField.trim());
+        if (currentRow.some((cell) => cell !== '')) rows.push(currentRow);
+        currentRow = [];
+        currentField = '';
+      } else if (ch === '\n') {
+        currentRow.push(currentField.trim());
+        if (currentRow.some((cell) => cell !== '')) rows.push(currentRow);
+        currentRow = [];
+        currentField = '';
       } else {
-        current += ch;
+        currentField += ch;
       }
     }
-    result.push(current.trim());
-    return result;
+
+    currentRow.push(currentField.trim());
+    if (currentRow.some((cell) => cell !== '')) rows.push(currentRow);
+
+    return rows;
   }
 
   function parseCsvCatalog(csvText) {
-    const lines = String(csvText || '')
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
+    const rows = parseCsvTable(csvText);
+    if (rows.length < 2) return [];
 
-    if (lines.length < 2) return [];
-
-    const headers = parseCsvRow(lines[0]).map((h) => h.toLowerCase());
+    const headers = rows[0].map((h) => h.trim().toLowerCase());
     const items = [];
 
-    for (let i = 1; i < lines.length; i++) {
-      const values = parseCsvRow(lines[i]);
+    for (let i = 1; i < rows.length; i++) {
+      const values = rows[i];
       const rowObj = {};
       headers.forEach((header, idx) => {
-        rowObj[header] = values[idx] || '';
+        rowObj[header] = values[idx] !== undefined ? values[idx] : '';
       });
       const normalized = normalizeCatalogItem(rowObj, i - 1);
       if (normalized) items.push(normalized);
@@ -495,38 +558,53 @@
     return items;
   }
 
-  async function loadCatalogFromSheets() {
-    if (!GOOGLE_SHEETS_CATALOG_URL) return;
+  function syncCartWithLiveCatalog(liveItems) {
+    if (!Array.isArray(liveItems) || cart.length === 0) return;
+    const byId = new Map(liveItems.map((item) => [item.id, item]));
+    let changed = false;
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-    try {
-      const response = await fetch(GOOGLE_SHEETS_CATALOG_URL, { signal: controller.signal });
-      if (!response.ok) return;
-
-      const contentType = response.headers.get('content-type') || '';
-      let parsedItems = [];
-
-      if (contentType.includes('application/json')) {
-        const json = await response.json();
-        const rawList = Array.isArray(json) ? json : (Array.isArray(json.products) ? json.products : []);
-        parsedItems = rawList.map(normalizeCatalogItem).filter(Boolean);
-      } else {
-        const text = await response.text();
-        if (text.trim().startsWith('[') || text.trim().startsWith('{')) {
-          const json = JSON.parse(text);
-          const rawList = Array.isArray(json) ? json : (Array.isArray(json.products) ? json.products : []);
-          parsedItems = rawList.map(normalizeCatalogItem).filter(Boolean);
-        } else {
-          parsedItems = parseCsvCatalog(text);
+    cart.forEach((cartItem) => {
+      const live = byId.get(cartItem.id);
+      if (live) {
+        if (cartItem.price !== live.price || cartItem.name !== live.name || cartItem.image !== live.image) {
+          cartItem.price = live.price;
+          cartItem.name = live.name;
+          cartItem.image = live.image;
+          changed = true;
         }
       }
+    });
 
-      if (parsedItems.length > 0) {
-        catalogProducts = parsedItems;
-        renderCatalog();
-      }
+    if (changed) {
+      saveCartToStorage();
+      renderCartUI();
+    }
+  }
+
+  async function loadCatalogFromSheets() {
+    if (!GOOGLE_SHEET_CSV_URL) return;
+
+    const separator = GOOGLE_SHEET_CSV_URL.includes('?') ? '&' : '?';
+    const requestUrl = `${GOOGLE_SHEET_CSV_URL}${separator}t=${Date.now()}`;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+    try {
+      const response = await fetch(requestUrl, {
+        signal: controller.signal,
+        cache: 'no-store'
+      });
+      if (!response.ok) return;
+
+      const text = await response.text();
+      const rows = parseCsvTable(text);
+      if (rows.length < 2) return;
+
+      const parsedItems = parseCsvCatalog(text);
+      // Reemplaza el catálogo incluso si todos quedaron ocultos con publicar=NO (en ese caso muestra vacío)
+      catalogProducts = parsedItems;
+      renderCatalog();
+      syncCartWithLiveCatalog(parsedItems);
     } catch {
       // Fallback inmediato garantizado a PRODUCTS_DATA si la hoja no responde o falla la red
     } finally {
@@ -548,7 +626,7 @@
     img.loading = 'lazy';
     img.onerror = function () {
       this.onerror = null;
-      this.src = 'assets/img/hero-ferreteria.jpg';
+      this.src = getCategoryFallbackImage(product.category);
     };
 
     const tag = document.createElement('span');
@@ -580,8 +658,9 @@
     priceEl.textContent = formatPriceARS(product.price);
 
     const stockEl = document.createElement('span');
-    stockEl.className = 'product-card__stock';
-    stockEl.textContent = 'En stock';
+    const isAvailable = product.inStock !== false;
+    stockEl.className = isAvailable ? 'product-card__stock' : 'product-card__stock product-card__stock--out';
+    stockEl.textContent = product.stockLabel || (isAvailable ? 'En stock' : 'Sin stock');
 
     priceRow.appendChild(priceEl);
     priceRow.appendChild(stockEl);
@@ -590,10 +669,16 @@
     addBtn.type = 'button';
     addBtn.className = 'btn btn--primary btn--sm btn--block product-card__btn';
     addBtn.textContent = '+ Agregar al carrito';
-    addBtn.addEventListener('click', () => {
-      addToCart(product);
-      showAddedFeedback(addBtn);
-    });
+
+    if (!isAvailable) {
+      addBtn.disabled = true;
+      addBtn.setAttribute('aria-disabled', 'true');
+    } else {
+      addBtn.addEventListener('click', () => {
+        addToCart(product);
+        showAddedFeedback(addBtn);
+      });
+    }
 
     footer.appendChild(priceRow);
     footer.appendChild(addBtn);
@@ -706,6 +791,7 @@
   }
 
   function addToCart(product) {
+    if (!product || product.inStock === false) return;
     const existing = cart.find((item) => item.id === product.id);
     if (existing) {
       existing.qty += 1;
@@ -992,5 +1078,10 @@
   renderCatalog();
   renderCartUI();
   toggleCartAddressField();
-  loadCatalogFromSheets();
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', loadCatalogFromSheets);
+  } else {
+    loadCatalogFromSheets();
+  }
 })();
